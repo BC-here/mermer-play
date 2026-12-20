@@ -35,26 +35,36 @@ pics.forEach((im,i)=>{let btn=document.createElement('button');photo(im,i);btn.s
 function album(i){pop.oncancel=null;right.textContent="下一张";photo(big,i);titleText.textContent='第 '+(i+1)+' 级 · '+ '初来乍到 晒晒太阳 歪头杀 竖起耳朵 探头探脑 睡个好觉 贴贴镜头 怀里撒娇 一脸认真 闻一闻 洗洗爪子 长大啦'.split(' ')[i];desc.textContent='mermer  /  '+(i+1)+' / 12';left.hidden=right.hidden=false;left.onclick=()=>album((i+11)%12);right.onclick=()=>album((i+1)%12);ok.textContent='继续游戏';ok.onclick=()=>pop.close();if(!pop.open)pop.showModal()}
 let balls,fx,score,cur,nxt,x,cool,risk,peak,held,high=0,ac,on=true
 
+let throws=0,stoneAt=0,stoneR=23
+function queueStone(){
+ throws=0;stoneAt=level?3+Math.floor(Math.random()*4):0
+ stoneR=level===2?30+Math.floor(Math.random()*40):23
+}
+function preview(){
+ if(nxt>=0){photo(next,nxt);return}
+ let c=document.createElement('canvas');c.width=c.height=160
+ let ctx=c.getContext('2d')
+ renderBall({i:-1,x:80,y:80,r:79},ctx)
+ next.src=c.toDataURL();next.style.setProperty('--color','#555568')
+}
+function radius(){return cur===-1?stoneR:R[cur]}
 let user=0,level=0,ended=0,dirty=0
 const slots={}, key=()=> 'mer-v2-'+user+'-'+level
 for(let j=1;j<=8;j++)guest.add(new Option('游客 '+j))
 function warn(){notice.textContent='仅本次有效';notice.style.color='#c23c22'}
 function save(){
- const data=JSON.stringify({balls,score,cur,nxt,x,cool,risk,peak,high,on,ended})
+ const data=JSON.stringify({balls,score,cur,nxt,x,cool,risk,peak,high,on,ended,throws,stoneAt,stoneR})
  slots[key()]=data
  try{localStorage.setItem(key(),data);localStorage.merCurrent=JSON.stringify([user,level])}catch{warn()}
 }
 function sync(){
- pts.textContent=score;best.textContent=high;photo(next,nxt)
+ pts.textContent=score;best.textContent=high;preview()
  sound.textContent='音效 '+(on?'开':'关')
  notice.title='不同游客与难度独立存档'
 }
 function start(){
  balls=[];fx=[];score=cur=nxt=cool=risk=peak=ended=0;x=200;held=null;pop.close()
- if(level){
- const r=level===1?R[1]:Math.round(30+Math.random()*39)
- balls.push({i:-1,x:200,y:500-r,r,u:0,v:0,age:1})
- }
+ queueStone()
  sync();save()
 }
 function loadSlot(){
@@ -62,7 +72,12 @@ function loadSlot(){
  let data=slots[key()];high=0;on=true;held=null;fx=[]
  try{data??=localStorage.getItem(key());if(!user&&!level)high=Number(localStorage.merBest)||0}catch{warn()}
  if(!data)return start()
- ;({balls,score,cur,nxt,x,cool,risk,peak,high,on,ended}=JSON.parse(data))
+ ;({balls,score,cur,nxt,x,cool,risk,peak,high,on,ended,throws,stoneAt,stoneR}=JSON.parse(data))
+ if(throws===undefined){
+  let old=balls.find(a=>a.i<0)
+  queueStone()
+  if(old){stoneR=old.r;balls=balls.filter(a=>a.i>=0)}
+ }
  sync();save()
  if(ended)modal(true,ended===2)
 }
@@ -77,11 +92,11 @@ reset.onclick=()=>modal(false)
 sound.onclick=()=>{on=!on;save();sound.textContent='音效 '+(on?'开':'关')}
 function tone(f){if(!on||!ac)return;let o=ac.createOscillator(),a=ac.createGain(),t=ac.currentTime;o.frequency.value=f;o.frequency.exponentialRampToValueAtTime(f*1.6,t+.1);a.gain.value=.07;a.gain.exponentialRampToValueAtTime(.001,t+.19);o.connect(a).connect(ac.destination);o.start();o.stop(t+.2)}
 function add(i,x,y,v=0){peak=Math.max(i,peak);balls.push({i,x,y,r:R[i],u:0,v,age:0})}
-function aim(e){let d=box.getBoundingClientRect();x=Math.max(R[cur],Math.min(400-R[cur],400*(e.clientX-d.left)/d.width))}
+function aim(e){let d=box.getBoundingClientRect();x=Math.max(radius(),Math.min(400-radius(),400*(e.clientX-d.left)/d.width))}
 box.onpointerdown=e=>{if(held!=null||cool>0||pop.open)return;held=e.pointerId;box.setPointerCapture(held);aim(e);try{ac??=new AudioContext();ac.resume()}catch{}}
 box.onpointermove=e=>{if(held===e.pointerId||e.pointerType==='mouse')aim(e)}
 box.onpointercancel=()=>held=null
-box.onpointerup=e=>{if(held!==e.pointerId)return;held=null;aim(e);add(cur,x,43,75);tone(200);cool=.43;cur=nxt;nxt=Math.floor(Math.random()*Math.min(5,peak+2));photo(next,nxt);aim(e);dirty=16;save()}
+box.onpointerup=e=>{if(held!==e.pointerId)return;held=null;aim(e);if(cur<0)balls.push({i:-1,x,y:Math.max(43,stoneR),v:75,u:0,r:stoneR,age:0});else add(cur,x,43,75);throws++;tone(cur<0?90:200);cool=.43;cur=nxt;nxt=throws+2===stoneAt?-1:Math.floor(Math.random()*Math.min(5,peak+2));preview();aim(e);dirty=16;save()}
 const dt=1/120
 
 function hit(a,nx,ny,v){
@@ -90,15 +105,15 @@ function hit(a,nx,ny,v){
  if(amp<(a.amp||0)*.72)return
  a.angle=Math.atan2(ny,nx);a.amp=amp;a.time=0
 }
-function renderBall(a){
+function renderBall(a,g=box.getContext("2d")){
  let {x,y,r,i}=a
  if(i<0){
  g.save();g.translate(x,y);g.scale(r,r)
- circle(0,0,1,'#41414c');circle(0,0,.92,'#696d7a')
+ circle(0,0,1,'#41414c',g);circle(0,0,.92,'#696d7a',g)
  g.clip()
  for(let [c,p] of [['#9fa4af',[-1,-.1,-.55,-1,.45,-1,.75,-.28,.12,-.48,-.55,.02]],['#caced5',[-.9,-.33,-.45,-.93,.24,-.89,-.26,-.56]],['#525463',[-1,.14,-.33,.58,.4,.5,.95,-.2,1,1,-1,1]]]){
  g.beginPath();for(let j=0;j<p.length;j+=2)g.lineTo(p[j],p[j+1]);g.fillStyle=c;g.fill()}
- g.restore();label('×',x,y+r*.07,r*.92,'#fff9ed');return
+ g.restore();g.fillStyle='#fff9ed';g.textAlign='center';g.textBaseline='middle';g.font='bold '+r+'px Arial';g.fillText('×',x,y+r*.06);return
  }
  let h=(a.amp||0)*Math.cos(36*(a.time||0))
  g.save();g.translate(x,y);g.rotate(a.angle||0);g.scale(1-h,1+h*.82);g.rotate(-(a.angle||0));cat(i,0,0,r);g.restore()
@@ -128,15 +143,15 @@ risk=balls.some(a=>a.age>.7&&a.y-a.r<89)?risk+dt:0
 if(!dirty&&balls.some(a=>Math.abs(a.u)+Math.abs(a.v)>55))dirty=4;if(risk>1.7)modal(true)
 fx=fx.filter(f=>(f.t+=dt)<.62)
 }
-function circle(x,y,r,c){g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,7);g.fill()}
+function circle(x,y,r,c,g=box.getContext("2d")){g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,7);g.fill()}
 function cat(i,x,y,r){g.save();g.translate(x,y);circle(0,0,r,colors[i]);circle(0,0,r-2,'white');g.save();circle(0,0,r-3,'white');g.clip();g.drawImage(pics[i],3-r,3-r,2*r-6,2*r-6);g.restore();let z=Math.min(14,7+r*.08);circle(.61*r,.61*r,z,colors[i]);label(i+1,.61*r,.61*r+1,z*1.36,'#422e26');g.restore()}
 function label(s,x,y,f,c){g.textAlign='center';g.textBaseline='middle';g.font='bold '+f+'px system-ui';g.fillStyle=c;g.fillText(s,x,y)}
 function draw(){
 g.clearRect(0,0,400,500)
 g.fillStyle='#ffead688';g.fillRect(0,0,400,89)
 for(let i=0;i<400;i+=14){g.fillStyle=risk?'#f04444':'#e9aa91';g.fillRect(i,88,8,2)}
-if(!balls.some(a=>a.i>=0)){g.save();g.translate(200,240);g.rotate(-.2);for(let [u,v,r] of [[0,8,21],[-26,-7,9],[-10,-24,10],[11,-24,10],[27,-7,9]])circle(u,v,r,'#f7dfc6');g.restore();label('左右拖动，松手放下小 mer',200,304,18,'#97654e');label(['两只同级小猫碰在一起就会长大','一颗二级大小的石头，不能合成','一颗随机大小的石头，不能合成'][level],200,334,14,'#ad8067')}
-if(cool<=0){for(let y=99;y<(balls.some(a=>a.i>=0)?500:180);y+=11)circle(x,y,1.6,'#d6997080');cat(cur,x,43,R[cur])}
+if(!balls.some(a=>a.i>=0)){g.save();g.translate(200,240);g.rotate(-.2);for(let [u,v,r] of [[0,8,21],[-26,-7,9],[-10,-24,10],[11,-24,10],[27,-7,9]])circle(u,v,r,'#f7dfc6');g.restore();label('左右拖动，松手放下小 mer',200,304,18,'#97654e');label(['两只同级小猫碰在一起就会长大','会掉落一颗二级大小的石头，不能合成','会掉落一颗随机大小的石头，不能合成'][level],200,334,14,'#ad8067')}
+if(cool<=0){for(let y=99;y<(balls.some(a=>a.i>=0)?500:180);y+=11)circle(x,y,1.6,'#d6997080');if(cur<0)renderBall({i:-1,x,y:Math.max(43,stoneR),r:stoneR});else cat(cur,x,43,R[cur])}
 for(let a of balls)renderBall(a)
 for(let f of fx){g.globalAlpha=1-f.t/.62;for(let j=0;j<8;j++){let r=R[f.i]+f.t*64;label('✦',f.X+r*Math.cos(j*.785),f.Y+r*Math.sin(j*.785),19,colors[f.i])}label('+'+f.n,f.X,f.Y-38-f.t*84,23,'#dc5938');g.globalAlpha=1}
 if(risk)label('快合成！',200,110,16,'#ce412e')
