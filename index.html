@@ -44,7 +44,7 @@ pics.forEach((im,i)=>{let btn=document.createElement('button');photo(im,i);btn.s
 function album(i){pop.oncancel=null;right.textContent="下一张";photo(big,i);titleText.textContent='第 '+(i+1)+' 级 · '+ '初来乍到 晒晒太阳 歪头杀 竖起耳朵 探头探脑 睡个好觉 贴贴镜头 怀里撒娇 一脸认真 闻一闻 洗洗爪子 长大啦'.split(' ')[i];desc.textContent='mermer  /  '+(i+1)+' / 12';left.hidden=right.hidden=false;left.onclick=()=>album((i+11)%12);right.onclick=()=>album((i+1)%12);ok.textContent='继续游戏';ok.onclick=()=>pop.close();if(!pop.open)pop.showModal()}
 let balls,fx,score,cur,nxt,x,cool,risk,peak,held,high=0,ac,on=true
 
-let energy=0,stock=[0,0],active=-1,chain=0,windowLeft=0,banner='',ttl=0,tail=0
+let energy=0,stock=[0,0],active=-1,chain=0,banner='',ttl=0,tail=0
 let waiting=null
 const skills=['消除','重投']
 function hud(){
@@ -54,7 +54,7 @@ function hud(){
  b.disabled=!stock[i]||waiting!==null;b.setAttribute('aria-pressed',active===i)
  })
 }
-function resetFX(){active=-1;chain=windowLeft=ttl=0;hud()}
+function resetFX(){active=-1;ttl=0;hud()}
 function soundFX(rank,bonus=false){
  if(!on||!ac)return
  let t=Math.max(ac.currentTime,Math.min(tail,ac.currentTime+.36));tail=t+.095
@@ -69,7 +69,7 @@ function soundFX(rank,bonus=false){
  }
 }
 function award(X,Y,i,n){
- chain=windowLeft>0?chain+1:1;windowLeft=1.6
+ chain++
  let gain=Math.min(6,3+chain-1);energy+=gain
  fx.push({X,Y,i,n,t:0,rank:chain});soundFX(chain)
  banner=(chain===1?'合成':chain+' 连击')+'  ⚡ +'+gain;ttl=1.05
@@ -87,7 +87,7 @@ function cast(e){
  let d=box.getBoundingClientRect(),px=(e.clientX-d.left)*400/d.width,py=(e.clientY-d.top)*500/d.height
  let a=balls.slice().reverse().find(a=>a.i>=0&&Math.hypot(a.x-px,a.y-py)<=a.r)
  if(!a||(active===1&&a.i>4))return
- let k=active;stock[k]--;active=-1;ttl=0
+ chain=0;let k=active;stock[k]--;active=-1;ttl=0
  fx.push({X:a.x,Y:a.y,i:a.i,n:0,t:0,rank:4});soundFX(3,true)
  balls.splice(balls.indexOf(a),1)
  if(k){
@@ -114,7 +114,7 @@ const slots={}, key=()=> 'mer-v2-'+user+'-'+level
 for(let j=1;j<=8;j++)guest.add(new Option('游客 '+j))
 function warn(){notice.textContent='仅本次有效';notice.style.color='#c23c22'}
 function save(){
- const data=JSON.stringify({balls,score,cur,nxt,x,cool,risk,peak,high,on,ended,throws,stoneAt,stoneR,energy,stock,waiting})
+ const data=JSON.stringify({balls,score,cur,nxt,x,cool,risk,peak,high,on,ended,throws,stoneAt,stoneR,energy,stock,waiting,chain})
  slots[key()]=data
  try{localStorage.setItem(key(),data);localStorage.merCurrent=JSON.stringify([user,level])}catch{warn()}
 }
@@ -123,7 +123,7 @@ function sync(){resetFX();
  sound.textContent='音效 '+(on?'开':'关')
  notice.title='不同游客与难度独立存档'
 }
-function start(){waiting=null;energy=0;stock=[0,0];
+function start(){chain=0;waiting=null;energy=0;stock=[0,0];
  balls=[];fx=[];score=cur=nxt=cool=risk=peak=ended=0;x=200;held=null;pop.close()
  queueStone()
  sync();save()
@@ -133,7 +133,7 @@ function loadSlot(){
  let data=slots[key()];high=0;on=true;held=null;fx=[]
  try{data??=localStorage.getItem(key());if(!user&&!level)high=Number(localStorage.merBest)||0}catch{warn()}
  if(!data)return start()
- ;({balls,score,cur,nxt,x,cool,risk,peak,high,on,ended,throws,stoneAt,stoneR,energy=0,stock=[0,0],waiting=null}=JSON.parse(data))
+ ;({balls,score,cur,nxt,x,cool,risk,peak,high,on,ended,throws,stoneAt,stoneR,energy=0,stock=[0,0],waiting=null,chain=0}=JSON.parse(data))
  if(throws===undefined){
   let old=balls.find(a=>a.i<0)
   queueStone()
@@ -157,7 +157,7 @@ function aim(e){let d=box.getBoundingClientRect();x=Math.max(radius(),Math.min(4
 box.onpointerdown=e=>{if(held!=null||(cool>0&&active<0)||pop.open)return;held=e.pointerId;box.setPointerCapture(held);if(active<0)aim(e);try{ac??=new AudioContext();ac.resume()}catch{}}
 box.onpointermove=e=>{if(active<0&&(held===e.pointerId||e.pointerType==='mouse'))aim(e)}
 box.onpointercancel=()=>held=null
-box.onpointerup=e=>{if(held!==e.pointerId)return;held=null;if(active>=0){cast(e);return}aim(e);if(cur<0)balls.push({i:-1,x,y:Math.max(43,stoneR),v:75,u:0,r:stoneR,age:0});else add(cur,x,43,75);if(waiting){cur=waiting.cur;nxt=waiting.nxt;waiting=null;cool=.43;tone(200);hud();preview();aim(e);dirty=16;save();return}throws++;tone(cur<0?90:200);cool=.43;cur=nxt;nxt=throws+2===stoneAt?-1:Math.floor(Math.random()*Math.min(5,peak+2));preview();aim(e);dirty=16;save()}
+box.onpointerup=e=>{if(held!==e.pointerId)return;held=null;if(active>=0){cast(e);return}chain=0;ttl=0;aim(e);if(cur<0)balls.push({i:-1,x,y:Math.max(43,stoneR),v:75,u:0,r:stoneR,age:0});else add(cur,x,43,75);if(waiting){cur=waiting.cur;nxt=waiting.nxt;waiting=null;cool=.43;tone(200);hud();preview();aim(e);dirty=16;save();return}throws++;tone(cur<0?90:200);cool=.43;cur=nxt;nxt=throws+2===stoneAt?-1:Math.floor(Math.random()*Math.min(5,peak+2));preview();aim(e);dirty=16;save()}
 const dt=1/120
 
 function hit(a,nx,ny,v){
@@ -180,7 +180,7 @@ function renderBall(a,g=box.getContext("2d")){
  g.save();g.translate(x,y);g.rotate(a.angle||0);g.scale(1-h,1+h*.82);g.rotate(-(a.angle||0));cat(i,0,0,r);g.restore()
 }
 function step(){
-cool-=dt;windowLeft-=dt;ttl-=dt
+cool-=dt;ttl-=dt
 for(let a of balls){if(a.amp){a.time+=dt;a.amp*=.94;if(a.amp<.001)a.amp=0}a.age+=dt;a.v+=1350*dt;a.u*=.996;a.x+=a.u*dt;a.y+=a.v*dt}
 for(let pass=0;pass<6;pass++){
 for(let j=0;j<balls.length;j++){
